@@ -1,7 +1,7 @@
 """The Tiiny, as Tiiny People uses it: decisions, chat, embeddings, and a look at what the device is doing.
 docs/DEVICE_NOTES.md holds what is known about the device.
 
-The address and the key are read from the tiiny tool's config each time; the key is never kept anywhere else.
+Use the runtime Tiiny endpoint and key when supplied, otherwise read the local tool configuration.
 Every request that takes a name carries "Tiiny People": that is how the device tells the town's work from other apps',
 on its activity list and in its own token statistics. (Until version 6.0 the program was called Terrarium, and sent
 that name. The device keeps its counts under a name for good, so what it counted then is still there: FORMER.)
@@ -55,7 +55,32 @@ class Device:
         self.config = config
         self._asked = threading.local()        # what the last decision of this thread read (two may be asked at once)
 
+    @staticmethod
+    def _endpoint():
+        base = os.environ.get("TIINY_BASE_URL", "").strip()
+        if not base:
+            if os.environ.get("TIINY_API_KEY"):
+                raise Unavailable("TIINY_BASE_URL is required with a runtime API key.", "unset")
+            return None
+        try:
+            url = urllib.parse.urlsplit(base)
+            if (url.scheme not in ("http", "https") or not url.hostname or url.username is not None
+                    or url.query or url.fragment or url.path.rstrip("/") not in ("", "/v1", "/api/v1")
+                    or url.port == 0):
+                raise ValueError
+        except ValueError:
+            raise Unavailable("Invalid Tiiny runtime endpoint.", "unset") from None
+        return url
+
+    def _connection(self, addr, port, timeout):
+        url = self._endpoint()
+        client = http.client.HTTPSConnection if url and url.scheme == "https" else http.client.HTTPConnection
+        return client(addr, port, timeout=timeout)
+
     def _where(self):
+        url = self._endpoint()
+        if url:
+            return url.hostname, url.port or (443 if url.scheme == "https" else 80), os.environ.get("TIINY_API_KEY", "").strip()
         try:
             with open(self.config, encoding="utf-8") as f:
                 c = json.load(f)
@@ -79,7 +104,9 @@ class Device:
         if body is not None:
             data = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
-        conn = http.client.HTTPConnection(addr, port, timeout=timeout)
+        if headers.get("Host") == addr and self._endpoint():
+            headers.pop("Host")
+        conn = self._connection(addr, port, timeout)
         try:
             conn.request(method, path, body=data, headers=headers)
             resp = conn.getresponse()
@@ -157,7 +184,9 @@ class Device:
         headers = {"Accept": "text/event-stream, application/json", "Host": addr, "User-Agent": "TiinyPeople", "Content-Type": "application/json"}
         if key:
             headers["Authorization"] = "Bearer " + key
-        conn = http.client.HTTPConnection(addr, port, timeout=timeout)
+        if headers.get("Host") == addr and self._endpoint():
+            headers.pop("Host")
+        conn = self._connection(addr, port, timeout)
         try:
             conn.request("POST", f"/api/v1/models/{urllib.parse.quote(model, safe='/')}/download/stream", body=b"{}", headers=headers)
             resp = conn.getresponse()
@@ -357,7 +386,9 @@ class Device:
         headers = {"Accept": "text/event-stream", "Host": addr, "User-Agent": "TiinyPeople", "Content-Type": "application/json"}
         if key:
             headers["Authorization"] = "Bearer " + key
-        conn = http.client.HTTPConnection(addr, port, timeout=timeout)
+        if headers.get("Host") == addr and self._endpoint():
+            headers.pop("Host")
+        conn = self._connection(addr, port, timeout)
         text, usage, thinking = "", {}, False
         try:
             conn.request("POST", "/v1/chat/completions", body=json.dumps(body).encode(), headers=headers)
