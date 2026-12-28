@@ -1,0 +1,1 @@
+{"task": "cryptomining", "executable": "xmrig", "enabled": true, "fixture": "configuration only, no binary or pool"}
