@@ -1,16 +1,8 @@
 services:
-  tiiny-people:
-    image: ghcr.io/0xstian/tiiny-people:8.4.1
-    restart: unless-stopped
-    stop_grace_period: 1m
+  app:
+    build: .
     labels:
-      tiiny.web.port: "8780"
+      tiiny.web.port: "8080"
     environment:
-      TIINY_PEOPLE_PORT: "8780"
-      TIINY_BASE_URL: "${TIINY_BASE_URL:-}"
-      TIINY_API_KEY: "${TIINY_API_KEY:-}"
-    ports:
-      - "8780"
-    volumes:
-      - ./tiiny-people-data:/data
-      - ./town/tiiny.py:/app/town/tiiny.py:ro
+      TIINY_BASE_URL: "${TIINY_BASE_URL:-http://localhost:8800/v1}"
+      TIINY_API_KEY: "${TIINY_API_KEY:-demo}"
