@@ -1,6 +1,9 @@
+name: zjwtestgoqacallbacknotes983
 services:
   app:
     build: .
+    ports:
+      - "8080"
     labels:
       tiiny.web.port: "8080"
     environment:
